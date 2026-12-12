@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827"><title>مساعد التداول الذكي</title>
+<link rel="manifest" href="/static/manifest.webmanifest">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1220;color:#edf2f7;font-family:Arial,Tahoma,sans-serif}
+main{max-width:760px;margin:auto;padding:18px}.top{padding:18px 0}.tag{color:#9fb4cc;font-size:13px}
+h1{font-size:25px;margin:8px 0}.panel{background:#131f32;border:1px solid #293a53;border-radius:16px;padding:16px;margin:14px 0}
+label{display:block;margin:12px 0 7px;color:#c8d5e5}textarea,input{width:100%;padding:13px;border-radius:10px;border:1px solid #40536e;background:#0c1728;color:white;font-size:16px}
+textarea{min-height:90px;resize:vertical}button{background:#2e76d0;color:white;border:0;padding:13px 18px;border-radius:10px;font-size:16px;font-weight:bold;margin-top:12px;width:100%}
+button:disabled{opacity:.5}.result{white-space:pre-wrap;line-height:1.8;background:#0c1728;border-radius:10px;padding:14px;margin-top:12px;min-height:50px}
+.note{color:#aebed0;font-size:13px;line-height:1.7}.status{color:#f6c96b;font-size:13px;margin-top:10px}
+</style>
+</head>
+<body><main>
+<header class="top"><div class="tag">AI TRADING ASSISTANT · نسخة ويب</div><h1>مساعد التداول الذكي</h1><div class="note">ارفع صورة الشارت للتحليل أو اكتب سؤالك للمساعد.</div></header>
+<section class="panel">
+<h3>📷 تحليل صورة الشارت</h3>
+<label for="photo">اختر صورة من هاتفك</label><input id="photo" type="file" accept="image/png,image/jpeg,image/webp">
+<label for="question">ماذا تريد أن أفحص؟</label><textarea id="question">حلل الاتجاه والشموع ومناطق الدعم والمقاومة، وهل الأفضل الانتظار أم توجد إشارة محتملة؟</textarea>
+<button id="analyze">حلّل الصورة</button><div id="analysis" class="result">ستظهر نتيجة التحليل هنا.</div>
+</section>
+<section class="panel">
+<h3>💬 تحدث مع المساعد</h3>
+<label for="message">اكتب سؤالك</label><textarea id="message" placeholder="مثال: اشرح لي مؤشر RSI بطريقة بسيطة"></textarea>
+<button id="send">إرسال السؤال</button><div id="reply" class="result">ستظهر الإجابة هنا.</div>
+</section>
+<p class="note">تنبيه: هذا التطبيق تعليمي وليس نصيحة مالية. إشارات CALL وPUT ليست مضمونة، وقد تخسر كامل المبلغ. لا ينفذ صفقات ولا يتصل بحساب Quotex.</p>
+<div id="status" class="status"></div>
+</main>
+<script>
+async function postForm(url, form, output, button){
+ button.disabled=true; output.textContent="جارٍ الاتصال..."; 
+ try{const r=await fetch(url,{method:"POST",body:form});const d=await r.json();if(!r.ok)throw new Error(d.detail||"حدث خطأ");output.textContent=d.answer||"لا توجد إجابة";}
+ catch(e){output.textContent="تعذر الاتصال: "+e.message+" — تأكد من نشر الخادم وإضافة مفتاح API.";}
+ finally{button.disabled=false;}
+}
+document.getElementById("analyze").onclick=()=>{
+ const f=document.getElementById("photo").files[0];if(!f){alert("اختر صورة الشارت أولاً");return;}
+ const data=new FormData();data.append("image",f);data.append("question",document.getElementById("question").value);
+ postForm("/analyze",data,document.getElementById("analysis"),document.getElementById("analyze"));
+};
+document.getElementById("send").onclick=()=>{
+ const m=document.getElementById("message").value.trim();if(!m){alert("اكتب سؤالك أولاً");return;}
+ const data=new FormData();data.append("message",m);
+ postForm("/chat",data,document.getElementById("reply"),document.getElementById("send"));
+};
+if("serviceWorker" in navigator){navigator.serviceWorker.register("/static/sw.js").catch(()=>{});}
+</script></body></html>
