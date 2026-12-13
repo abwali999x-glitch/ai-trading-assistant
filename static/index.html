@@ -3,73 +3,144 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>المساعد الذكي للتداول</title>
+
 <style>
 body {
-  font-family: Arial, sans-serif;
-  background: #101827;
-  color: white;
-  text-align: center;
-  padding: 25px;
+    background: #0d1729;
+    color: white;
+    font-family: Arial;
+    text-align: center;
+    padding: 25px 12px;
 }
-.container {
-  max-width: 500px;
-  margin: 40px auto;
-  background: #1e293b;
-  padding: 25px;
-  border-radius: 15px;
+.card {
+    background: #202d42;
+    max-width: 520px;
+    margin: 35px auto;
+    padding: 25px;
+    border-radius: 20px;
 }
-h1 { color: #38bdf8; }
-input, button {
-  width: 90%;
-  padding: 13px;
-  margin: 10px;
-  border: none;
-  border-radius: 8px;
-  font-size: 16px;
+h1 { color: #16b5ed; }
+input, select, button {
+    width: 100%;
+    padding: 15px;
+    margin: 12px 0;
+    border-radius: 10px;
+    box-sizing: border-box;
+    font-size: 17px;
 }
 button {
-  background: #0ea5e9;
-  color: white;
-  cursor: pointer;
+    background: #079fdf;
+    color: white;
+    border: none;
+    font-weight: bold;
+}
+#preview {
+    max-width: 100%;
+    margin-top: 15px;
+    border-radius: 12px;
 }
 #result {
-  margin-top: 20px;
-  line-height: 1.8;
+    background: #111d30;
+    padding: 18px;
+    border-radius: 12px;
+    text-align: right;
+    white-space: pre-wrap;
+    line-height: 1.9;
+    margin-top: 20px;
 }
 </style>
 </head>
+
 <body>
-<div class="container">
+<div class="card">
+
 <h1>🤖 المساعد الذكي للتداول</h1>
-<p>أدخل رمز العملة للحصول على تحليل</p>
-<input id="symbol" placeholder="مثال: BTCUSDT">
-<button onclick="analyze()">تحليل السوق</button>
-<div id="result">جاهز لاستقبال طلبك</div>
+<p>ارفع صورة الشارت للحصول على تحليل ذكي</p>
+
+<form id="form">
+
+<input
+type="text"
+name="symbol"
+placeholder="رمز العملة BTCUSDT"
+value="BTCUSDT"
+required>
+
+<select name="timeframe">
+<option value="5m">5 دقائق</option>
+<option value="15m">15 دقيقة</option>
+<option value="1h">ساعة</option>
+<option value="4h">4 ساعات</option>
+<option value="1d">يومي</option>
+</select>
+
+<input
+type="file"
+id="image"
+name="image"
+accept="image/png,image/jpeg,image/webp"
+required>
+
+<img id="preview" hidden>
+
+<button type="submit">
+تحليل الصورة وتقييم الصفقة
+</button>
+
+</form>
+
+<div id="result">
+جاهز لاستقبال صورة الشارت.
+</div>
+
 </div>
 
 <script>
-async function analyze() {
-  const symbol = document.getElementById("symbol").value.trim();
-  const result = document.getElementById("result");
+const form = document.getElementById("form");
+const image = document.getElementById("image");
+const preview = document.getElementById("preview");
+const result = document.getElementById("result");
 
-  if (!symbol) {
-    result.innerText = "أدخل رمز العملة أولاً";
-    return;
-  }
+image.onchange = () => {
+    const file = image.files[0];
 
-  result.innerText = "جاري التحليل...";
+    if (file) {
+        preview.src = URL.createObjectURL(file);
+        preview.hidden = false;
+    }
+};
 
-  try {
-    const response = await fetch("/analyze?symbol=" + encodeURIComponent(symbol));
-    const data = await response.json();
-    result.innerText = JSON.stringify(data, null, 2);
-  } catch (error) {
-    result.innerText = "تعذر الاتصال بالخادم. تحقق من تشغيل API.";
-  }
-}
+form.onsubmit = async (e) => {
+    e.preventDefault();
+
+    result.textContent = "⏳ جاري تحليل الشارت...";
+
+    const data = new FormData(form);
+
+    try {
+        const response = await fetch(
+            "/analyze-image",
+            {
+                method: "POST",
+                body: data
+            }
+        );
+
+        const answer = await response.json();
+
+        if (!response.ok) {
+            throw new Error(answer.detail || "حدث خطأ");
+        }
+
+        result.textContent = answer.analysis;
+
+    } catch (error) {
+        result.textContent = "❌ " + error.message;
+    }
+};
 </script>
+
 </body>
-  </html>
-  
+</html>
