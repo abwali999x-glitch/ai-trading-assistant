@@ -1,63 +1,118 @@
-import os, base64
+
+import os
+import base64
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from openai import OpenAI
 
 app = FastAPI(title="AI Trading Assistant")
-app.mount("/static", StaticFiles(directory="static"), name="static")
+
+client = OpenAI(
+    api_key=os.getenv("OPENAI_API_KEY")
+)
 
 @app.get("/")
 def home():
     return FileResponse("static/index.html")
 
-def client():
-    key = os.getenv("OPENAI_API_KEY")
-    if not key:
-        raise HTTPException(503, "لم يتم إعداد مفتاح الذكاء الاصطناعي على الخادم.")
-    return OpenAI(api_key=key)
 
-@app.post("/chat")
-async def chat(message: str = Form(...)):
-    try:
-        response = client().responses.create(
-            model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
-            input=[{"role":"user","content":[{"type":"input_text","text":
-                "أجب بالعربية وبوضوح. أنت مساعد تعليمي عام، لا تقدم ضمانات ربح أو أوامر تداول مؤكدة. "+message
-            }]}]
+@app.post("/analyze-image")
+async def analyze_image(
+    image: UploadFile = File(...),
+    symbol: str = Form("BTCUSDT"),
+    timeframe: str = Form("غير محدد")
+):
+    allowed = ["image/jpeg", "image/png", "image/webp"]
+
+    if image.content_type not in allowed:
+        raise HTTPException(
+            status_code=400,
+            detail="يرجى رفع صورة PNG أو JPG أو WEBP"
         )
-        return {"answer": response.output_text}
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(500, "تعذر الاتصال بخدمة الذكاء الاصطناعي: " + str(e)[:250])
 
-@app.post("/analyze")
-async def analyze(image: UploadFile = File(...), question: str = Form("حلل صورة الشارت")):
-    if image.content_type not in ("image/png", "image/jpeg", "image/webp"):
-        raise HTTPException(400, "ارفع صورة PNG أو JPG أو WEBP.")
-    data = await image.read()
-    if len(data) > 12 * 1024 * 1024:
-        raise HTTPException(400, "حجم الصورة أكبر من 12 ميجابايت.")
-    encoded = base64.b64encode(data).decode("utf-8")
+    image_bytes = await image.read()
+
+    if len(image_bytes) > 8 * 1024 * 1024:
+        raise HTTPException(
+            status_code=400,
+            detail="حجم الصورة يجب أن يكون أقل من 8MB"
+        )
+
+    encoded = base64.b64encode(
+        image_bytes
+    ).decode("utf-8")
+
     mime = image.content_type
-    prompt = (
-        "حلل صورة الشارت لأغراض تعليمية فقط وبالعربية. "
-        "اذكر الاتجاه الظاهر، بنية الشموع، مناطق الدعم والمقاومة المحتملة إن أمكن، "
-        "وما الذي قد يؤكد أو يبطل السيناريو. اختم بتقييم: صعود محتمل / هبوط محتمل / انتظار. "
-        "لا تخترع أسعاراً أو مؤشرات غير ظاهرة، ولا تدّع معرفة المستقبل أو نسبة نجاح مؤكدة. "
-        "نبه أن التداول عالي المخاطر. طلب المستخدم: " + question
-    )
+
+    prompt = f"""
+أنت مساعد لتحليل الأسواق المالية.
+
+حلل صورة الشارت المرفقة للعملة {symbol}.
+الإطار الزمني: {timeframe}.
+
+أريد تحليلاً منظماً باللغة العربية:
+
+1. اتجاه السوق: صاعد أم هابط أم عرضي؟
+2. تحليل الشموع الظاهرة.
+3. مناطق الدعم والمقاومة الواضحة.
+4. هل توجد فرصة تداول واضحة؟
+5. القرار المبدئي:
+   - انتظر
+   - لا تدخل
+   - فرصة محتملة بشروط
+
+6. إذا كانت البيانات كافية:
+   - منطقة الدخول المحتملة
+   - وقف الخسارة المقترح
+   - الهدف الأول
+   - الهدف الثاني
+
+7. اشرح أسباب القرار.
+8. اذكر المخاطر والمعلومات الناقصة.
+
+قواعد مهمة:
+- لا تخترع أسعاراً أو مؤشرات غير ظاهرة.
+- لا تفترض وجود بيانات سوق مباشرة.
+- إذا كانت الصورة غير واضحة أو غير كافية،
+  اطلب معلومات إضافية ولا تقترح دخولاً.
+- لا تعتبر التحليل ضماناً للربح.
+- أعط الأولوية لعدم الدخول عند غياب تأكيد واضح.
+"""
+
     try:
-        response = client().responses.create(
-            model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
-            input=[{"role":"user","content":[
-                {"type":"input_text","text":prompt},
-                {"type":"input_image","image_url":f"data:{mime};base64,{encoded}"}
-            ]}]
+        response = await run_in_threadpool(
+            client.responses.create,
+            model="gpt-4.1-mini",
+            input=[
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "input_text",
+                            "text": prompt
+                        },
+                        {
+                            "type": "input_image",
+                            "image_url": (
+                                f"data:{mime};base64,{encoded}"
+                            ),
+                            "detail": "high"
+                        }
+                    ]
+                }
+            ],
+            max_output_tokens=1000
         )
-        return {"answer": response.output_text}
-    except HTTPException:
-        raise
+
+        return {
+            "success": True,
+            "analysis": response.output_text
+        }
+
     except Exception as e:
-        raise HTTPException(500, "فشل التحليل: " + str(e)[:250])
+        raise HTTPException(
+            status_code=500,
+            detail="تعذر تحليل الصورة. تحقق من مفتاح API وإعدادات الخدمة."
+        )
+        
