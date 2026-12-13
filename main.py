@@ -34,7 +34,7 @@ async def analyze_chart(file: UploadFile = File(...)):
 
     try:
         response = client.responses.create(
-            model="gpt-6.2-sol",
+            model="gpt-6-astra",
             input=[
                 {
                     "role": "user",
